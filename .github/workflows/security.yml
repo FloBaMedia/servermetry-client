@@ -19,7 +19,11 @@ concurrency:
 jobs:
   gitleaks:
     name: Gitleaks (secrets)
-    runs-on: ubuntu-latest
+    # Fork contributions stay on GitHub-hosted runners.
+    runs-on: &runner >-
+      ${{ fromJSON(github.repository == 'FloBaMedia/servermetry-client' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+          && '["self-hosted","coolify"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -31,11 +35,18 @@ jobs:
       - name: Install Gitleaks
         env:
           GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
           set -euo pipefail
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin gitleaks
-          gitleaks version
+          if command -v gitleaks >/dev/null && [ "$(gitleaks version)" = "$GITLEAKS_VERSION" ]; then
+            exit 0
+          fi
+          bin=$(mktemp -d "$RUNNER_TEMP/gitleaks.XXXXXX")
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 180 \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o "$bin/archive"
+          echo "$GITLEAKS_SHA256  $bin/archive" | sha256sum --check
+          tar -xzf "$bin/archive" -C "$bin" gitleaks
+          echo "$bin" >> "$GITHUB_PATH"
 
       # Full git history (fetch-depth: 0) so removed secrets in old commits still fail CI.
       - name: Scan for secrets
@@ -43,7 +54,7 @@ jobs:
 
   semgrep:
     name: Semgrep (SAST)
-    runs-on: ubuntu-latest
+    runs-on: *runner
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -57,15 +68,11 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.172.0 \
-            semgrep scan \
-              --config p/default \
-              --config p/python \
-              --config p/owasp-top-ten \
-              --metrics=off
+            sh -c 'test -f agent/agent.py && exec semgrep scan --config p/default --config p/python --config p/owasp-top-ten --metrics=off'
 
   trivy-fs:
     name: Trivy (deps + misconfig + secrets)
-    runs-on: ubuntu-latest
+    runs-on: *runner
     timeout-minutes: 20
     permissions:
       contents: read

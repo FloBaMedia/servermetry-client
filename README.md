@@ -242,6 +242,11 @@ powershell -ExecutionPolicy Bypass -File "C:\ProgramData\ServerMetry\uninstall-w
 
 Please maintain the zero-dependency constraint and Python 3.8 compatibility.
 
+CI, AgentSync and security checks use GitHub-hosted runners for pull requests
+from forks. In the upstream repository, same-repository pull requests, pushes,
+scheduled runs and manual checks use self-hosted Coolify runners. Runner access
+and fork approvals must also be enforced in GitHub settings.
+
 ---
 
 ## License

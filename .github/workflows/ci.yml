@@ -16,7 +16,11 @@ concurrency:
 jobs:
   test:
     name: Pytest
-    runs-on: ubuntu-latest
+    # Fork contributions stay on GitHub-hosted runners.
+    runs-on: &runner >-
+      ${{ fromJSON(github.repository == 'FloBaMedia/servermetry-client' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+          && '["self-hosted","coolify"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -37,7 +41,7 @@ jobs:
 
   shellcheck:
     name: ShellCheck
-    runs-on: ubuntu-latest
+    runs-on: *runner
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -57,7 +61,7 @@ jobs:
 
   bandit:
     name: Bandit (Python SAST)
-    runs-on: ubuntu-latest
+    runs-on: *runner
     timeout-minutes: 15
     steps:
       - name: Checkout
