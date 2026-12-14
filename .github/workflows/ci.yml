@@ -16,7 +16,11 @@ concurrency:
 jobs:
   test:
     name: Pytest
-    runs-on: ubuntu-latest
+    # Fork contributions stay on GitHub-hosted runners.
+    runs-on: &runner >-
+      ${{ fromJSON(github.repository == 'FloBaMedia/servermetry-client' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+          && '["self-hosted","coolify"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -37,13 +41,20 @@ jobs:
 
   shellcheck:
     name: ShellCheck
-    runs-on: ubuntu-latest
+    runs-on: *runner
     timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Ensure tar can extract the ShellCheck archive
+        run: |
+          if ! command -v xz >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends xz-utils
+          fi
 
       - name: Run ShellCheck
         uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0
@@ -57,7 +68,7 @@ jobs:
 
   bandit:
     name: Bandit (Python SAST)
-    runs-on: ubuntu-latest
+    runs-on: *runner
     timeout-minutes: 15
     steps:
       - name: Checkout
